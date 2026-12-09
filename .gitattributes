@@ -1,0 +1,16 @@
+* text=auto eol=lf
+
+*.py text
+*.md text
+info text
+*.png binary
+*.ico binary
+icon binary
+*.mpk binary
+*.exe binary
+*.dll binary
+*.pyd binary
+*.so binary
+*.bin binary
+plugin/bin/** binary
+plugin/runtime/python/** binary

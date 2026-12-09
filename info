@@ -1,0 +1,9 @@
+[module]
+name = MTK 移植工具
+version = 1.3.7.033
+author = LJY-33684, ColdWindScholar, affggh
+describe = MTK 低端机移植工具，支持 9 种移植方案，成品输出到 tool.exe 同级 out 目录。
+resource = main.zip
+identifier = mtk.porttool
+depend =
+system = Windows Linux

@@ -1,0 +1,19 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+
+# 构建产物 / 运行缓存
+*.mpk
+out/
+tmp/
+main.zip
+plugin/base/
+plugin/out/
+
+# 编辑器
+.idea/
+.vscode/
+*.swp
+.DS_Store
+Thumbs.db

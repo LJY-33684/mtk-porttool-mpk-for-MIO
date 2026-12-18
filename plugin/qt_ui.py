@@ -55,7 +55,8 @@ from qfluentwidgets import (
 )
 
 from porttool.configs import global_flags, support_chipset, support_chipset_portstep
-from porttool.utils import portutils
+from porttool.logtag import strip_tags
+from porttool.utils import portutils, tool_version
 
 _IGNORED_FLAGS = {
     "recovery_only_mode",
@@ -415,8 +416,15 @@ class PortToolDialog(MessageBoxBase):
         self.viewLayout.setContentsMargins(20, 16, 20, 12)
         self.viewLayout.setSpacing(10)
 
+        title_row = QHBoxLayout()
+        title_row.setSpacing(8)
         self.titleLabel = SubtitleLabel("MTK 低端机移植工具", self)
-        self.viewLayout.addWidget(self.titleLabel)
+        title_row.addWidget(self.titleLabel)
+        self.versionLabel = BodyLabel(f"{tool_version} MIO特供版", self)
+        self.versionLabel.setStyleSheet("color: %s; font-size: 12px;" % self._colors["muted"])
+        title_row.addWidget(self.versionLabel)
+        title_row.addStretch(1)
+        self.viewLayout.addLayout(title_row)
         self.hintLabel = BodyLabel(
             "仅移植功能 · 不包含 LK 去警告 / OPPO 固件解密 · 支持 Windows / Linux", self)
         self.hintLabel.setWordWrap(True)
@@ -844,7 +852,7 @@ class PortToolDialog(MessageBoxBase):
 
     @staticmethod
     def _log_text(line) -> str:
-        text = str(line).replace("\x00", "")
+        text = strip_tags(str(line).replace("\x00", ""))
         # 防止子进程/异常输出里的孤立代理项进入 Qt 字符串（Qt 内部转 UTF-16 可能崩溃）。
         try:
             text.encode("utf-8")

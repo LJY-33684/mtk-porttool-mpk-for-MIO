@@ -55,7 +55,7 @@ from qfluentwidgets import (
 )
 
 from porttool.configs import global_flags, support_chipset, support_chipset_portstep
-from porttool.logtag import strip_tags
+from porttool.logtag import split_tag, strip_tags, tagline
 from porttool.utils import portutils, tool_version
 
 _IGNORED_FLAGS = {
@@ -126,6 +126,7 @@ _PLUGIN_ROOT = Path(__file__).resolve().parent
 _BACKEND_PYTHON = _PLUGIN_ROOT / "runtime" / "python" / "python.exe"
 _BACKEND_RUNNER = _PLUGIN_ROOT / "runtime" / "runner.py"
 _BACKEND_RESULT_PREFIX = "@@MTK_RESULT@@"
+_BACKEND_CHUNK_PREFIX = "@@MTK_CHUNK@@"
 _ACTIVE_BACKENDS = set()
 
 
@@ -198,15 +199,40 @@ def _theme_colors():
     }
 
 
+def _parse_backend_line(line):
+    """解析外置后端的一行输出，返回 (类型, 载荷)。
+
+    - ('result', dict)：后端结果行
+    - ('chunk', str)：一次 write 的原始块（保留块边界，见 runner._ChunkLog）
+    - ('line', str)：未成帧的普通输出（裸 print / traceback），按无标记处理
+    """
+    if line.startswith(_BACKEND_RESULT_PREFIX):
+        try:
+            return "result", json.loads(line[len(_BACKEND_RESULT_PREFIX):])
+        except Exception:
+            return "result", {"ok": False, "error": "后端结果解析失败"}
+    if line.startswith(_BACKEND_CHUNK_PREFIX):
+        payload = line[len(_BACKEND_CHUNK_PREFIX):]
+        try:
+            chunk = json.loads(payload)
+        except Exception:
+            chunk = payload
+        return "chunk", chunk if isinstance(chunk, str) else str(chunk)
+    return "line", line
+
+
 class _LogStream:
-    """工作线程只写队列，GUI 线程用 QTimer 取；避免任何跨线程 Qt 调用。"""
+    """工作线程只写队列，GUI 线程用 QTimer 取；避免任何跨线程 Qt 调用。
+
+    队列里存的是**一次 write 的原始块**，不做按行切分：主线 045 的日志语义依赖块边界
+    （块开头的类别标记对整块所有行生效；print 的行结束符单独成块，可被丢弃）。
+    """
 
     encoding = "utf-8"
     errors = "replace"
 
     def __init__(self, log_queue):
         self._queue = log_queue
-        self._buf = ""
         self._lock = threading.Lock()
 
     def isatty(self):
@@ -216,23 +242,13 @@ class _LogStream:
         raise OSError("LogStream has no fileno")
 
     def write(self, s):
-        if not s:
-            return 0
-        lines = []
+        text = "" if s is None else str(s)
         with self._lock:
-            self._buf += str(s)
-            while "\n" in self._buf:
-                line, self._buf = self._buf.split("\n", 1)
-                lines.append(line)
-        for line in lines:
-            self._queue.put(line)
-        return len(str(s))
+            self._queue.put(text)
+        return len(text)
 
     def flush(self):
-        with self._lock:
-            buf, self._buf = self._buf, ""
-        if buf:
-            self._queue.put(buf)
+        pass
 
 
 class _PortWorker(threading.Thread):
@@ -315,14 +331,15 @@ class _PortWorker(threading.Thread):
             result = None
             for raw in proc.stdout:
                 line = raw.rstrip("\r\n")
-                if line.startswith(_BACKEND_RESULT_PREFIX):
-                    try:
-                        result = json.loads(line[len(_BACKEND_RESULT_PREFIX):])
-                    except Exception:
-                        result = {"ok": False, "error": "后端结果解析失败"}
+                kind, payload = _parse_backend_line(line)
+                if kind == "result":
+                    result = payload
                     continue
-                if line:
-                    self.stream.write(line + "\n")
+                if kind == "chunk":
+                    self.stream.write(payload)
+                    continue
+                if payload:
+                    self.stream.write(payload + "\n")
             rc = proc.wait()
             if self._cancel:
                 return False, "已取消"
@@ -396,6 +413,12 @@ class PortToolDialog(MessageBoxBase):
         self._log_queue = queue.Queue()
         self._log_timer = None
         self._last_outdir = ""
+        # 日志历史与过滤（语义与主线 045 的 LogLabel 一致）
+        self._log_records = []        # [(文本, 类别, 是否自带换行)]
+        self._log_filter = None       # None=全部；'prop'/'warn'/'error'
+        self._last_ended_nl = False   # 上一块是否已以换行结尾（用于丢弃 print 的行结束符）
+        self._filter_boxes = {}
+        self._filter_guard = False
 
         self._colors = _theme_colors()
         self._build_ui()
@@ -602,6 +625,15 @@ class PortToolDialog(MessageBoxBase):
         log_title = BodyLabel("运行日志", log_wrap)
         log_title.setStyleSheet("color: %s; font-size: 12px;" % self._colors["muted"])
         log_head.addWidget(log_title)
+        # 日志过滤（主线 045）：三个复选框互斥，全不勾=显示全部
+        filter_label = BodyLabel("只看：", log_wrap)
+        filter_label.setStyleSheet("color: %s; font-size: 12px;" % self._colors["muted"])
+        log_head.addWidget(filter_label)
+        for kind, name in (("prop", "设备属性"), ("warn", "警告"), ("error", "错误")):
+            box = CheckBox(name, log_wrap)
+            box.toggled.connect(lambda checked, k=kind: self._on_filter_toggled(k, checked))
+            log_head.addWidget(box)
+            self._filter_boxes[kind] = box
         log_head.addStretch(1)
         self.open_dir_btn = PushButton(FluentIcon.FOLDER, "打开输出目录", log_wrap)
         self.open_dir_btn.setEnabled(False)
@@ -810,7 +842,7 @@ class PortToolDialog(MessageBoxBase):
         items["clean_base_after"] = self.clean_base.isChecked()
 
         genimg = self.radio_img.isChecked()
-        self.log_view.clear()
+        self._clear_log()
         self._append_log("【提示】开始执行移植流程...")
         self.yesButton.setEnabled(False)
         self.cancelButton.setEnabled(False)
@@ -846,27 +878,64 @@ class PortToolDialog(MessageBoxBase):
                 break
             batch.append(item)
         if batch:
-            self._append_logs(batch)
+            self._feed_chunks(batch)
         if done is not None:
             self._on_done(*done)
 
     @staticmethod
-    def _log_text(line) -> str:
-        text = strip_tags(str(line).replace("\x00", ""))
-        # 防止子进程/异常输出里的孤立代理项进入 Qt 字符串（Qt 内部转 UTF-16 可能崩溃）。
-        try:
-            text.encode("utf-8")
-        except UnicodeEncodeError:
-            text = text.encode("utf-8", "replace").decode("utf-8")
-        if len(text) > 20000:
-            text = text[:20000] + " ...[已截断]"
-        return html.escape(text).replace("\n", "<br>")
+    def _split_records(chunk):
+        """把一次 write 的文本拆成 [(文本, 类别, 是否自带换行)]，与主线 LogLabel 一致。
 
-    def _append_logs(self, lines):
-        chunks = [self._log_text(line) for line in lines if str(line)]
-        if not chunks:
+        chunk 开头的类别标记对整块所有行生效（多行输出如 traceback 整体归类）；
+        标记在入库前剥离，用户永远看不到。空行不归类。
+        """
+        kind, clean = split_tag(chunk)
+        out = []
+        parts = clean.split("\n")
+        for i, part in enumerate(parts):
+            nl = i < len(parts) - 1
+            if not part and not nl:
+                continue  # chunk 以 \n 结尾时切出的末尾空片段
+            out.append((part, kind if part.strip() else None, nl))
+        return out
+
+    def _feed_chunks(self, chunks):
+        """按块入库并显示（主线 045 语义）。
+
+        print() 会分两次 write（正文一次、行结束符一次）；正文自带换行时不再补换行，
+        上一块已以换行结尾时丢弃单独的行结束符，避免「全部」视图每条日志后多出空行。
+        """
+        shown = []
+        for raw in chunks:
+            text = str(raw).replace("\x00", "")
+            if text == "\n" and self._last_ended_nl:
+                continue
+            chunk = text if text.endswith("\n") else text + "\n"
+            self._last_ended_nl = chunk.endswith("\n")
+            for rec in self._split_records(chunk):
+                self._log_records.append(rec)
+                if self._log_filter is None or rec[1] == self._log_filter:
+                    shown.append(rec)
+        if len(self._log_records) > 20000:
+            del self._log_records[:len(self._log_records) - 20000]
+        if shown:
+            self._render_records(shown)
+
+    def _render_records(self, records):
+        if not records:
             return
-        body = "<br>".join(chunks)
+        parts = []
+        for text, _kind, nl in records:
+            text = strip_tags(text)
+            # 防止子进程/异常输出里的孤立代理项进入 Qt 字符串（Qt 内部转 UTF-16 可能崩溃）。
+            try:
+                text.encode("utf-8")
+            except UnicodeEncodeError:
+                text = text.encode("utf-8", "replace").decode("utf-8")
+            if len(text) > 20000:
+                text = text[:20000] + " ...[已截断]"
+            parts.append(html.escape(text) + ("<br>" if nl else ""))
+        body = "".join(parts)
         if len(body) > 500000:
             body = body[-500000:]
         self.log_view.append(
@@ -876,7 +945,40 @@ class PortToolDialog(MessageBoxBase):
         bar.setValue(bar.maximum())
 
     def _append_log(self, line: str):
-        self._append_logs([line])
+        self._feed_chunks([line])
+
+    def _clear_log(self):
+        """清空日志显示与历史（队列里未处理的块不动，避免丢掉正在跑的输出）。"""
+        self.log_view.clear()
+        self._log_records.clear()
+        self._last_ended_nl = False
+
+    def _rerender_log(self):
+        """按当前过滤条件重绘全部历史日志。"""
+        self.log_view.clear()
+        recs = [r for r in self._log_records
+                if self._log_filter is None or r[1] == self._log_filter]
+        if recs:
+            self._render_records(recs)
+
+    def _on_filter_toggled(self, kind, checked):
+        """三个复选框互斥：勾任一项自动取消其余；全不勾=显示全部。"""
+        if self._filter_guard:
+            return
+        self._filter_guard = True
+        try:
+            if checked:
+                for k, box in self._filter_boxes.items():
+                    if k != kind and box.isChecked():
+                        box.setChecked(False)
+                self._log_filter = kind
+            else:
+                if any(box.isChecked() for box in self._filter_boxes.values()):
+                    return
+                self._log_filter = None
+            self._rerender_log()
+        finally:
+            self._filter_guard = False
 
     def _on_done(self, ok: bool, err: str):
         if self._log_timer:
@@ -895,7 +997,7 @@ class PortToolDialog(MessageBoxBase):
         self.yesButton.setEnabled(True)
         self.cancelButton.setEnabled(True)
         if err:
-            self._append_log("【异常】" + err)
+            self._append_log(tagline("error", "【异常】" + err))
         self._last_outdir = getattr(self._worker, "outdir", "") or ""
         self._worker = None
         if self._last_outdir:

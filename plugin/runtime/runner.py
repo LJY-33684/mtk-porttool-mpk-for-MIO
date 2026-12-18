@@ -19,6 +19,40 @@ if PLUGIN_ROOT not in sys.path:
     sys.path.insert(0, PLUGIN_ROOT)
 
 RESULT_PREFIX = "@@MTK_RESULT@@"
+CHUNK_PREFIX = "@@MTK_CHUNK@@"
+
+
+class _ChunkLog:
+    """把每次 write 的原始文本按块转发给宿主（每块一行 JSON）。
+
+    宿主（qt_ui.py）据此复现主线 045 的日志语义：块开头的类别标记对整块所有行生效
+    （多行输出如 traceback 整块归类）；print 的行结束符单独成块，可被丢弃，
+    避免「全部」视图每条日志后多出空行。按行转发会丢掉这两点。
+    """
+
+    encoding = "utf-8"
+    errors = "replace"
+
+    def __init__(self, out):
+        self._out = out
+
+    def write(self, s):
+        text = "" if s is None else str(s)
+        # 空块也要成帧：print('') 的正文写是空串，主线靠它和行结束符区分「故意打印的空行」
+        self._out.write(CHUNK_PREFIX + json.dumps(text, ensure_ascii=True) + "\n")
+        return len(text)
+
+    def flush(self):
+        try:
+            self._out.flush()
+        except Exception:
+            pass
+
+    def isatty(self):
+        return False
+
+    def fileno(self):
+        raise OSError("chunk log has no fileno")
 
 
 def main():
@@ -45,7 +79,7 @@ def main():
             port_source,
             cfg.get("source_type", "zip"),
             bool(cfg.get("genimg", False)),
-            sys.stdout,
+            _ChunkLog(sys.stdout),
             out_root=cfg.get("out_root") or None,
         )
         ok = bool(pu.start())

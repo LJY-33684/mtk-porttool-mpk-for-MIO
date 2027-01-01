@@ -216,7 +216,7 @@ _UPDATE_SOURCES = (
 
 
 def _parse_version(value):
-    """把 v1.3.7.046 这类版本串转成可比较的数字元组。"""
+    """把 v2.0.0.001 这类版本串转成可比较的数字元组。"""
     return tuple(int(x) for x in re.findall(r"\d+", str(value or "")))
 
 

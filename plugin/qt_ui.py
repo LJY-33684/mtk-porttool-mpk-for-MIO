@@ -574,7 +574,7 @@ class PortToolDialog(MessageBoxBase):
         self.versionLabel.setStyleSheet("color: %s; font-size: 12px;" % self._colors["muted"])
         title_row.addWidget(self.versionLabel)
         title_row.addStretch(1)
-        self.check_update_btn = PushButton(FluentIcon.SYNC, "检测新版", self)
+        self.check_update_btn = PushButton(FluentIcon.SYNC, "检查更新", self)
         self.check_update_btn.clicked.connect(self._on_check_update)
         title_row.addWidget(self.check_update_btn)
         self.viewLayout.addLayout(title_row)
@@ -1163,14 +1163,14 @@ class PortToolDialog(MessageBoxBase):
         from PySide6.QtGui import QDesktopServices
         QDesktopServices.openUrl(QUrl.fromLocalFile(self._last_outdir))
 
-    # ---------------------------------------------------------- 检测新版
+    # ---------------------------------------------------------- 检查更新
     def _on_check_update(self):
         if self._checking_update:
             return
         self._checking_update = True
         self._update_result = None
         self.check_update_btn.setEnabled(False)
-        self.check_update_btn.setText("检测中…")
+        self.check_update_btn.setText("检查中…")
         threading.Thread(target=self._check_update_worker, daemon=True).start()
         self._update_timer = QTimer(self)
         self._update_timer.setInterval(100)
@@ -1194,14 +1194,14 @@ class PortToolDialog(MessageBoxBase):
             self._update_timer = None
         self._checking_update = False
         self.check_update_btn.setEnabled(True)
-        self.check_update_btn.setText("检测新版")
+        self.check_update_btn.setText("检查更新")
         kind, payload = result
         if kind != "ok":
-            QMessageBox.warning(self, "检测新版", "检测失败，请检查网络后重试。\n\n%s" % payload)
+            QMessageBox.warning(self, "检查更新", "检测失败，请检查网络后重试。\n\n%s" % payload)
             return
         tag = payload.get("tag", "")
         if not _is_newer_version(tag, tool_version):
-            QMessageBox.information(self, "检测新版", "当前已是最新版本（%s）。" % tool_version)
+            QMessageBox.information(self, "检查更新", "当前已是最新版本（%s）。" % tool_version)
             return
         notes = (payload.get("body") or "").strip()
         if len(notes) > 1500:

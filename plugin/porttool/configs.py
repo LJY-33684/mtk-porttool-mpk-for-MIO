@@ -52,7 +52,7 @@ support_chipset_portstep = {
             'replace_power': False,
             'replace_bluetooth': False,
             'replace_vibrator': False,
-            'replace_thermal': False,
+            'replace_thermal': True,
             'single_simcard': False,
             'dual_simcard': False,
             'fit_density': True,
@@ -61,6 +61,8 @@ support_chipset_portstep = {
             'change_locale': True,
             'set_cn_servers': True,
             'use_custom_update-binary': True,
+            'replace_camera': False,
+            'replace_cameracustom': False,
         },
         'replace': {
             'kernel': [
@@ -156,6 +158,7 @@ support_chipset_portstep = {
                 'vendor/lib/hw/vibrator.*',
             ],
             'thermal': [
+                'system/etc/.tp',
                 'vendor/etc/.tp',
             ],
             'wifi': [
@@ -253,6 +256,25 @@ support_chipset_portstep = {
             'libshowlogo_ext': [
                 'vendor/lib/libshowlogo.so',
             ],
+            'camera': [
+                'lib/hw/camera.*',
+                'lib/lib3a.so',
+                'lib/libcamalgo.so',
+                'lib/libcamdrv.so',
+                'lib/libcameracustom.so',
+                'lib/libfeatureio.so',
+                'lib/libimageio.so',
+                'lib/libimageio_plat_drv.so',
+                'lib/libJpgDecPipe.so',
+                'lib/libJpgEncPipe.so',
+                'lib/libmhalImageCodec.so',
+                'lib/libmtkcamera_client.so',
+                'lib/libmtkjpeg.so',
+                'lib/libcam.paramsmgr.so',
+            ],
+            'cameracustom': [
+                'lib/libcameracustom.so',
+            ],
         },
     },
     'mt6572/mt6582/mt6592 kernel-3.4.5 (Android 4.x-7.x)': {
@@ -276,6 +298,7 @@ support_chipset_portstep = {
             'replace_mtk-kpd': True,
             'fix_volume_key': False,
             'replace_wifi': True,
+            'replace_thermal': True,
             'fix_storage': True,
             'enable_adb': True,
             'generate_script': True,
@@ -285,6 +308,8 @@ support_chipset_portstep = {
             'change_locale': True,
             'set_cn_servers': True,
             'use_custom_update-binary': True,
+            'replace_camera': False,
+            'replace_cameracustom': False,
         },
         'replace': {
             'kernel': [
@@ -320,6 +345,29 @@ support_chipset_portstep = {
             'wifi': [
                 'etc/wifi',
             ],
+            'thermal': [
+                'system/etc/.tp',
+                'vendor/etc/.tp',
+            ],
+            'camera': [
+                'lib/hw/camera.*',
+                'lib/lib3a.so',
+                'lib/libcamalgo.so',
+                'lib/libcamdrv.so',
+                'lib/libcameracustom.so',
+                'lib/libfeatureio.so',
+                'lib/libimageio.so',
+                'lib/libimageio_plat_drv.so',
+                'lib/libJpgDecPipe.so',
+                'lib/libJpgEncPipe.so',
+                'lib/libmhalImageCodec.so',
+                'lib/libmtkcamera_client.so',
+                'lib/libmtkjpeg.so',
+                'lib/libcam.paramsmgr.so',
+            ],
+            'cameracustom': [
+                'lib/libcameracustom.so',
+            ],
         },
     },
     'G79 (mt6735/mt6735m/mt6737) kernel-3.18.19': {
@@ -351,9 +399,10 @@ support_chipset_portstep = {
             'replace_power': False,
             'replace_bluetooth': False,
             'replace_vibrator': False,
-            'replace_thermal': False,
+            'replace_thermal': True,
             'replace_camera': False,
             'replace_camera_ext': False,
+            'replace_cameracustom': False,
             'replace_init': False,
             'change_platform': False,
             'single_simcard': False,
@@ -476,6 +525,7 @@ support_chipset_portstep = {
                 'vendor/lib/hw/vibrator.*',
             ],
             'thermal': [
+                'system/etc/.tp',
                 'vendor/etc/.tp',
             ],
             'wifi': [
@@ -644,6 +694,12 @@ support_chipset_portstep = {
             'libshowlogo_ext': [
                 'vendor/lib/libshowlogo.so',
             ],
+            'cameracustom': [
+                'lib/libcameracustom.so',
+                'lib64/libcameracustom.so',
+                'vendor/lib/libcameracustom.so',
+                'vendor/lib64/libcameracustom.so',
+            ],
         },
     },
     'mt6580/mt8321 (通用, Android 5.1-7.1.2)': {
@@ -671,8 +727,9 @@ support_chipset_portstep = {
             'replace_power': False,
             'replace_bluetooth': False,
             'replace_vibrator': False,
-            'replace_thermal': False,
+            'replace_thermal': True,
             'replace_camera': False,
+            'replace_cameracustom': False,
             'single_simcard': False,
             'dual_simcard': False,
             'fit_density': True,
@@ -790,6 +847,7 @@ support_chipset_portstep = {
                 'vendor/lib/hw/vibrator.*',
             ],
             'thermal': [
+                'system/etc/.tp',
                 'vendor/etc/.tp',
             ],
             'camera': [
@@ -846,6 +904,9 @@ support_chipset_portstep = {
                 'lib/libaudiotfa*',
                 'lib64/libaudiotfa*',
             ],
+            'cameracustom': [
+                'lib/libcameracustom.so',
+            ],
         },
     },
     'mt8163/mt8127/mt8167 (平板, Android 5.1-7.1.2)': {
@@ -871,8 +932,9 @@ support_chipset_portstep = {
             'replace_power': False,
             'replace_bluetooth': False,
             'replace_vibrator': False,
-            'replace_thermal': False,
+            'replace_thermal': True,
             'replace_camera': True,
+            'replace_cameracustom': False,
             'change_platform': False,
             'single_simcard': False,
             'dual_simcard': False,
@@ -963,6 +1025,7 @@ support_chipset_portstep = {
                 'vendor/lib/hw/vibrator.*',
             ],
             'thermal': [
+                'system/etc/.tp',
                 'vendor/etc/.tp',
             ],
             'wifi': [
@@ -1029,6 +1092,10 @@ support_chipset_portstep = {
                 'lib/libaudiotfa*',
                 'lib64/libaudiotfa*',
             ],
+            'cameracustom': [
+                'lib/libcameracustom.so',
+                'lib64/libcameracustom.so',
+            ],
         },
     },
     'mt6797 (Helio X20/X25) kernel-3.18 (Android 5.1-7.1.2)': {
@@ -1057,8 +1124,9 @@ support_chipset_portstep = {
             'replace_power': False,
             'replace_bluetooth': False,
             'replace_vibrator': False,
-            'replace_thermal': False,
+            'replace_thermal': True,
             'replace_camera': True,
+            'replace_cameracustom': False,
             'change_platform': True,
             'single_simcard': False,
             'dual_simcard': False,
@@ -1209,6 +1277,7 @@ support_chipset_portstep = {
                 'vendor/lib64/hw/vibrator.*',
             ],
             'thermal': [
+                'system/etc/.tp',
                 'vendor/etc/.tp',
             ],
             'wifi': [
@@ -1349,6 +1418,12 @@ support_chipset_portstep = {
                 'lib/libaudiotfa*',
                 'lib64/libaudiotfa*',
             ],
+            'cameracustom': [
+                'lib/libcameracustom.so',
+                'lib64/libcameracustom.so',
+                'vendor/lib/libcameracustom.so',
+                'vendor/lib64/libcameracustom.so',
+            ],
         },
     },
     '未列芯片 (同平台自动识别)': {
@@ -1378,6 +1453,7 @@ support_chipset_portstep = {
             'replace_vibrator': True,
             'replace_thermal': True,
             'replace_camera': True,
+            'replace_cameracustom': False,
             'replace_init': False,
             'change_platform': True,
             'single_simcard': False,
@@ -1530,6 +1606,7 @@ support_chipset_portstep = {
                 'vendor/lib/hw/vibrator.*',
             ],
             'thermal': [
+                'system/etc/.tp',
                 'vendor/etc/.tp',
                 'vendor/bin/thermald',
             ],
@@ -1667,6 +1744,12 @@ support_chipset_portstep = {
                 'vendor/lib64/libtfa*',
                 'lib/libaudiotfa*',
                 'lib64/libaudiotfa*',
+            ],
+            'cameracustom': [
+                'lib/libcameracustom.so',
+                'lib64/libcameracustom.so',
+                'vendor/lib/libcameracustom.so',
+                'vendor/lib64/libcameracustom.so',
             ],
         },
     },

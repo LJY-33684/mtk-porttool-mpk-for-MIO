@@ -5,7 +5,7 @@
 不包含 LK 去警告、OPPO 固件解密。
 
 界面基类沿用 MIO 内置插件的 MessageBoxBase，保证主题、遮罩和底部按钮区
-与 MIO 5.x 的 Qt 版一致；旧版 Tkinter 构建仍由 main.py 回退到 porttool/ui.py。
+与 MIO 5.x 的 Qt 版一致。卡片带主线 2.0 的液态玻璃鼠标跟随光感（glass_glow.py）。
 """
 from __future__ import annotations
 
@@ -17,14 +17,17 @@ import json
 import os
 import platform
 import queue
+import re
 import subprocess
 import sys
 import tempfile
 import threading
 import traceback
+import urllib.request
 from pathlib import Path
 
-from PySide6.QtCore import Qt, QTimer
+from PySide6.QtCore import QRectF, Qt, QTimer, QUrl
+from PySide6.QtGui import QDesktopServices, QPainter, QPainterPath
 from PySide6.QtWidgets import (
     QButtonGroup,
     QFileDialog,
@@ -54,6 +57,7 @@ from qfluentwidgets import (
     isDarkTheme,
 )
 
+from glass_glow import GlassCursorHalo
 from porttool.configs import global_flags, support_chipset, support_chipset_portstep
 from porttool.logtag import split_tag, strip_tags, tagline
 from porttool.utils import portutils, tool_version
@@ -68,22 +72,23 @@ _IGNORED_FLAGS = {
 
 # 移植条目 key -> 中文显示名，与主线工具保持一致；未收录的 key 回退显示原 key。
 ITEM_LABEL = {
-    "patch_binder_kernel": "内核 Binder 补丁（3.4.5 必开，Android7 epoll 防崩）",
+    "patch_binder_kernel": "内核 Binder 补丁（3.4.5 必开，Android7 epoll 等待项防崩）",
     "patch_module_order": "模块加载顺序重写（ccci→STP→WiFi/蓝牙/FM）",
     "selinux_disabled_cmdline": "cmdline SELinux 关闭（底包内核无 selinuxfs 时必开）",
     "replace_modules": "内核模块 lib/modules（底包，3.4.5 通常需开）",
     "legacy345_mode": "3.4.5 跨版本标志（GPU 强制底包+勿单关）",
     "replace_kernel": "替换内核 kernel",
     "replace_audiodriver": "音频驱动（底层引擎/功放）",
-    "replace_audiohal": "音频HAL primary（设备无声可优先尝试此条目）",
+    "replace_audiohal": "音频HAL primary（设备外放/录音无声可优先尝试此条目）",
     "replace_audioconf": "音频配置/参数",
     "replace_bluetooth": "蓝牙 vendor 库",
     "replace_camera": "相机 HAL/库",
     "replace_camera_ext": "相机 HAL/库·扩展（lib64/vendor）",
+    "replace_cameracustom": "相机校准库 libcameracustom.so（仅此一个库，偏绿/偏色可单独试）",
     "replace_firmware": "硬件固件 firmware",
     "replace_firmware_ext": "硬件固件 firmware·扩展（vendor 分区）",
     "replace_fstab": "fstab 挂载表",
-    "align_fstab": "fstab 名称对齐（按 mount_all 引用）",
+    "align_fstab": "fstab 名称对齐（按 init.rc 挂载引用对齐挂载表文件名）",
     "replace_gps": "GPS HAL",
     "replace_gralloc": "显示合成 HAL（gralloc）",
     "replace_gralloc_ext": "显示合成 HAL（gralloc）·扩展（lib64/vendor/extra）",
@@ -102,7 +107,7 @@ ITEM_LABEL = {
     "replace_ril": "基带 RIL",
     "replace_ril_ext": "基带 RIL·扩展（vendor 部分）",
     "replace_sensors": "传感器 HAL",
-    "replace_thermal": "温控 HAL",
+    "replace_thermal": "温控配置 .tp（底包热表，防开机温控崩溃）",
     "replace_vibrator": "震动 HAL",
     "replace_wifi": "WiFi",
     "selinux_permissive": "SELinux 宽容模式",
@@ -113,7 +118,7 @@ ITEM_LABEL = {
     "change_model": "同步设备型号",
     "change_platform": "同步平台/芯片信息",
     "change_timezone": "同步时区",
-    "fit_density": "同步屏幕 DPI",
+    "fit_density": "同步屏幕 DPI / 旋转方向",
     "fix_storage": "存储修复·boot侧（收敛外置存储）",
     "fix_storage_system": "存储修复·system侧（仅当boot侧修复失效时可尝试）",
     "generate_script": "生成刷机脚本",
@@ -188,6 +193,8 @@ def _theme_colors():
             "log_bg": "rgba(255,255,255,0.06)",
             "log_bd": "rgba(255,255,255,0.10)",
             "log_fg": "#e6e6e6",
+            "scroll_handle": "rgba(255,255,255,0.24)",
+            "scroll_handle_hover": "rgba(255,255,255,0.38)",
         }
     return {
         "muted": "rgba(0,0,0,0.62)",
@@ -196,7 +203,69 @@ def _theme_colors():
         "log_bg": "rgba(0,0,0,0.03)",
         "log_bd": "rgba(0,0,0,0.10)",
         "log_fg": "#202020",
+        "scroll_handle": "#c4d1e2",
+        "scroll_handle_hover": "#a9bad0",
     }
+
+
+# 插件自身的更新检测：只看本插件仓库（mtk-porttool-mpk-for-MIO）的 Release，不看主线仓库。
+_UPDATE_SOURCES = (
+    ("Gitee", "https://gitee.com/api/v5/repos/Q3368436451/mtk-porttool-mpk-for-MIO/releases/latest"),
+    ("GitHub", "https://api.github.com/repos/LJY-33684/mtk-porttool-mpk-for-MIO/releases/latest"),
+)
+
+
+def _parse_version(value):
+    """把 v1.3.7.046 这类版本串转成可比较的数字元组。"""
+    return tuple(int(x) for x in re.findall(r"\d+", str(value or "")))
+
+
+def _is_newer_version(remote, local):
+    a, b = _parse_version(remote), _parse_version(local)
+    if not a or not b:
+        return False
+    width = max(len(a), len(b))
+    a = a + (0,) * (width - len(a))
+    b = b + (0,) * (width - len(b))
+    return a > b
+
+
+def _pick_download_url(release):
+    """从 Release 资产里挑出 .mpk 的下载地址（浏览器打开即开始下载）。"""
+    assets = release.get("assets") or []
+    for item in assets:
+        name = str(item.get("name", "")).lower()
+        url = item.get("browser_download_url") or ""
+        if url and name.endswith(".mpk"):
+            return url
+    for item in assets:
+        url = item.get("browser_download_url") or ""
+        if url:
+            return url
+    return release.get("html_url") or ""
+
+
+def _fetch_latest_release():
+    """查询插件仓库最新 Release（Gitee 优先，失败回退 GitHub）。"""
+    errors = []
+    for source, url in _UPDATE_SOURCES:
+        try:
+            request = urllib.request.Request(
+                url, headers={"User-Agent": "MTK-PortTool-MIO", "Accept": "application/json"})
+            with urllib.request.urlopen(request, timeout=8) as resp:
+                data = json.loads(resp.read().decode("utf-8", "replace"))
+            if isinstance(data, dict) and data.get("tag_name"):
+                return {
+                    "source": source,
+                    "tag": str(data.get("tag_name", "")),
+                    "name": str(data.get("name", "") or ""),
+                    "body": str(data.get("body", "") or ""),
+                    "download_url": _pick_download_url(data),
+                }
+            errors.append("%s: 返回内容缺少 tag_name" % source)
+        except Exception as exc:
+            errors.append("%s: %s" % (source, exc))
+    raise RuntimeError("；".join(errors) or "未获取到 Release 信息")
 
 
 def _parse_backend_line(line):
@@ -396,6 +465,33 @@ class _PortWorker(threading.Thread):
             self.log_queue.put(("done", ok, err))
 
 
+def _rounded_path(rect, radius):
+    path = QPainterPath()
+    path.addRoundedRect(rect, radius, radius)
+    return path
+
+
+class _GlassCard(QFrame):
+    """圆角卡片：继承主线 2.0 的液态玻璃光感（鼠标跟随柔光 + 边框折射亮边）。"""
+
+    def __init__(self, parent=None, intensity=0.95):
+        super().__init__(parent)
+        self._halo = GlassCursorHalo(self, intensity=intensity)
+
+    def showEvent(self, event):  # noqa: N802
+        super().showEvent(event)
+        self._halo.watch()
+
+    def paintEvent(self, event):  # noqa: N802
+        super().paintEvent(event)
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        rect = QRectF(self.rect()).adjusted(0.75, 0.75, -0.75, -0.75)
+        if rect.width() > 4 and rect.height() > 4:
+            self._halo.paint(painter, _rounded_path(rect, 5.25))
+        painter.end()
+
+
 class PortToolDialog(MessageBoxBase):
     def __init__(self, parent=None):
         if parent is None:
@@ -419,6 +515,9 @@ class PortToolDialog(MessageBoxBase):
         self._last_ended_nl = False   # 上一块是否已以换行结尾（用于丢弃 print 的行结束符）
         self._filter_boxes = {}
         self._filter_guard = False
+        self._checking_update = False
+        self._update_result = None
+        self._update_timer = None
 
         self._colors = _theme_colors()
         self._build_ui()
@@ -447,6 +546,9 @@ class PortToolDialog(MessageBoxBase):
         self.versionLabel.setStyleSheet("color: %s; font-size: 12px;" % self._colors["muted"])
         title_row.addWidget(self.versionLabel)
         title_row.addStretch(1)
+        self.check_update_btn = PushButton(FluentIcon.SYNC, "检测新版", self)
+        self.check_update_btn.clicked.connect(self._on_check_update)
+        title_row.addWidget(self.check_update_btn)
         self.viewLayout.addLayout(title_row)
         self.hintLabel = BodyLabel(
             "仅移植功能 · 不包含 LK 去警告 / OPPO 固件解密 · 支持 Windows / Linux", self)
@@ -579,16 +681,29 @@ class PortToolDialog(MessageBoxBase):
         self.flags_scroll.setFrameShape(QFrame.NoFrame)
         # QScrollArea 的 viewport 默认会带浅色 palette，深色主题下会变成白底白字；
         # 这里把 viewport 和内容 widget 都设为透明，让外层卡片背景透上来。
+        # 滚动条换成细圆角滑块（默认样式带点阵纹理 + 上下箭头 + 右下角方块）。
         self.flags_scroll.setStyleSheet(
             "QScrollArea { border: none; background: transparent; }"
-            "QScrollArea > QWidget > QWidget { background: transparent; }")
+            "QScrollArea > QWidget > QWidget { background: transparent; }"
+            "QScrollBar:vertical { background: transparent; width: 9px; margin: 2px 0 2px 0; }"
+            "QScrollBar::handle:vertical { background: %s; border-radius: 4px; min-height: 28px; }"
+            "QScrollBar::handle:vertical:hover { background: %s; }"
+            "QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0px; }"
+            "QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: transparent; }"
+            "QScrollBar:horizontal { background: transparent; height: 9px; margin: 0 2px; }"
+            "QScrollBar::handle:horizontal { background: %s; border-radius: 4px; min-width: 28px; }"
+            "QScrollBar::handle:horizontal:hover { background: %s; }"
+            "QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal { width: 0px; }"
+            "QScrollBar::add-page:horizontal, QScrollBar::sub-page:horizontal { background: transparent; }"
+            % (self._colors["scroll_handle"], self._colors["scroll_handle_hover"],
+               self._colors["scroll_handle"], self._colors["scroll_handle_hover"]))
         self.flags_scroll.viewport().setAutoFillBackground(False)
         self.flags_scroll.viewport().setStyleSheet("background: transparent;")
         self.flags_widget = QWidget()
         self.flags_widget.setAutoFillBackground(False)
         self.flags_widget.setStyleSheet("background: transparent;")
         self.flags_layout = QVBoxLayout(self.flags_widget)
-        self.flags_layout.setContentsMargins(2, 2, 2, 2)
+        self.flags_layout.setContentsMargins(2, 2, 2, 8)
         self.flags_layout.setSpacing(4)
         self.flags_layout.addStretch(1)
         self.flags_scroll.setWidget(self.flags_widget)
@@ -614,7 +729,7 @@ class PortToolDialog(MessageBoxBase):
         right_layout.addWidget(self.clean_base)
         body.addWidget(right_card, 1)
 
-        self.viewLayout.addLayout(body, 3)
+        self.viewLayout.addLayout(body, 4)
 
         log_wrap = QWidget(self)
         log_layout = QVBoxLayout(log_wrap)
@@ -635,6 +750,9 @@ class PortToolDialog(MessageBoxBase):
             log_head.addWidget(box)
             self._filter_boxes[kind] = box
         log_head.addStretch(1)
+        self.clear_log_btn = PushButton(FluentIcon.BROOM, "清空日志", log_wrap)
+        self.clear_log_btn.clicked.connect(lambda: self._clear_log())
+        log_head.addWidget(self.clear_log_btn)
         self.open_dir_btn = PushButton(FluentIcon.FOLDER, "打开输出目录", log_wrap)
         self.open_dir_btn.setEnabled(False)
         self.open_dir_btn.clicked.connect(self._open_output_dir)
@@ -677,7 +795,7 @@ class PortToolDialog(MessageBoxBase):
         self.cancelButton.setFixedWidth(96)
 
     def _card(self, title: str):
-        card = QFrame(self)
+        card = _GlassCard(self)
         card.setObjectName("card")
         card.setStyleSheet(
             "#card { border: 1px solid %s; border-radius: 6px; background: transparent; }"
@@ -1017,6 +1135,62 @@ class PortToolDialog(MessageBoxBase):
         from PySide6.QtCore import QUrl
         from PySide6.QtGui import QDesktopServices
         QDesktopServices.openUrl(QUrl.fromLocalFile(self._last_outdir))
+
+    # ---------------------------------------------------------- 检测新版
+    def _on_check_update(self):
+        if self._checking_update:
+            return
+        self._checking_update = True
+        self._update_result = None
+        self.check_update_btn.setEnabled(False)
+        self.check_update_btn.setText("检测中…")
+        threading.Thread(target=self._check_update_worker, daemon=True).start()
+        self._update_timer = QTimer(self)
+        self._update_timer.setInterval(100)
+        self._update_timer.timeout.connect(self._poll_update_result)
+        self._update_timer.start()
+
+    def _check_update_worker(self):
+        try:
+            self._update_result = ("ok", _fetch_latest_release())
+        except Exception as exc:
+            self._update_result = ("err", str(exc))
+
+    def _poll_update_result(self):
+        result = self._update_result
+        if result is None:
+            return
+        self._update_result = None
+        if self._update_timer is not None:
+            self._update_timer.stop()
+            self._update_timer.deleteLater()
+            self._update_timer = None
+        self._checking_update = False
+        self.check_update_btn.setEnabled(True)
+        self.check_update_btn.setText("检测新版")
+        kind, payload = result
+        if kind != "ok":
+            QMessageBox.warning(self, "检测新版", "检测失败，请检查网络后重试。\n\n%s" % payload)
+            return
+        tag = payload.get("tag", "")
+        if not _is_newer_version(tag, tool_version):
+            QMessageBox.information(self, "检测新版", "当前已是最新版本（%s）。" % tool_version)
+            return
+        notes = (payload.get("body") or "").strip()
+        if len(notes) > 1500:
+            notes = notes[:1500] + "\n…"
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Icon.Information)
+        box.setWindowTitle("发现新版本")
+        box.setText("发现新版本 %s（当前 %s）" % (tag, tool_version))
+        if notes:
+            box.setInformativeText(notes)
+        download_url = payload.get("download_url") or ""
+        go_btn = box.addButton("前往浏览器下载", QMessageBox.ButtonRole.AcceptRole)
+        box.addButton("暂不更新", QMessageBox.ButtonRole.RejectRole)
+        box.exec()
+        if box.clickedButton() is go_btn and download_url:
+            QDesktopServices.openUrl(QUrl(download_url))
 
     def closeEvent(self, event):
         if self._worker and self._worker.is_alive():

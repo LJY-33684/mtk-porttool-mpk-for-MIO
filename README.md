@@ -8,7 +8,8 @@
 
 - 9 种 MTK 低端平台移植方案，方案条目与主线一致采用中文
 - 支持底包 `BOOTIMG` / `ANDROID` / `RECOVERY`，移植源支持 `BEANSTALK` 等格式
-- Qt 界面（MIO 5.x）+ Tkinter 回退（旧版 MIO）
+- Qt 界面（MIO 5.x），卡片带主线 2.0 的液态玻璃鼠标跟随光感
+- 标题栏「检测新版」：查插件仓库最新 Release，有新版本时跳转浏览器下载
 - 插件自带 Windows / Linux `bin` 环境，不依赖系统里的 `magiskboot`、`make_ext4fs` 等工具
 - Windows 下移植核心在插件自带的 embeddable Python 子进程中运行，避免 MIO 主线程 GIL / 重绘拖慢解包
 - 日志批量刷新，完整移植过程可查看，完成后显示输出目录
@@ -20,7 +21,7 @@
 2. 进入「插件管理」→「本地安装」，选择 `out/MTK移植工具-v<版本>.mpk`
 3. 在插件列表找到「MTK 移植工具」，点「运行」
 
-> MIO 插件管理器没有自动更新功能；更新时重新安装新的 MPK 即可。
+> MIO 插件管理器没有自动更新功能；可在插件标题栏点「检测新版」跳转浏览器下载新 MPK，再经 MIO「本地安装」重新安装。
 
 ## 使用
 
@@ -56,6 +57,7 @@ docs/screenshot.png   界面截图
 plugin/
   main.py             插件入口（MIO 调用 main()）
   qt_ui.py            Qt 界面与移植工作线程
+  glass_glow.py       液态玻璃鼠标跟随光感（移植自主线 2.0）
   configs.json        方案与条目配置
   porttool/           移植核心（与主线同步）
   runtime/            外置 Python 运行时与 runner
@@ -66,13 +68,13 @@ plugin/
 
 ## 说明
 
-- 本仓库只做 MIO 插件封装与打包，版本号跟随主线，不在支线单独升版
+- 本仓库只做 MIO 插件封装与打包，版本号独立编号（在支线自己的号上递增，当前 1.3.7.046，不随主线版本号变动）；移植核心同步自主线 2.0.0.002
 - 只包含移植功能；LK 去警告、OPPO 固件解密不在本插件范围内
 - Windows 已在 MIO-KITCHEN 5.0.3 上验证；Linux 使用插件自带的 Linux `bin`
 
 ## 作者
 
-- **LJY-33684**：MIO 插件封装、Qt/Tk 界面、打包与维护
+- **LJY-33684**：MIO 插件封装、Qt 界面、打包与维护
 - **ColdWindScholar**：MIO-KITCHEN 插件框架与上游工作
 - **affggh**：MTK 移植核心与上游工作
 

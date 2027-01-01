@@ -16,6 +16,7 @@ from __future__ import annotations
 import configparser
 import json
 import os
+import re
 import struct
 import sys
 import zipfile
@@ -53,6 +54,8 @@ def check_plugin_layout():
         problems.append("plugin/main.py 不存在")
     if not os.path.isfile(os.path.join(PLUGIN_DIR, "qt_ui.py")):
         problems.append("plugin/qt_ui.py 不存在")
+    if not os.path.isfile(os.path.join(PLUGIN_DIR, "glass_glow.py")):
+        problems.append("plugin/glass_glow.py 不存在")
     if not os.path.isfile(os.path.join(PLUGIN_DIR, "configs.json")):
         problems.append("plugin/configs.json 不存在")
     if not os.path.isdir(os.path.join(PLUGIN_DIR, "porttool")):
@@ -75,6 +78,19 @@ def check_plugin_layout():
     for forbidden in ("LKPatch.py", "oppo_decrypt.py"):
         if os.path.exists(os.path.join(PLUGIN_DIR, "porttool", forbidden)):
             problems.append("不应包含 %s" % forbidden)
+    # 版本号解耦：info 的 version 与 porttool/utils.py 的 tool_version 必须一致
+    data = load_info()[1]
+    try:
+        utils_src = open(os.path.join(PLUGIN_DIR, "porttool", "utils.py"),
+                         "r", encoding="utf-8").read()
+        m = re.search(r"tool_version\s*=\s*['\"]([^'\"]+)['\"]", utils_src)
+        if not m:
+            problems.append("porttool/utils.py 未找到 tool_version")
+        elif m.group(1) != data["version"]:
+            problems.append("版本号不一致：info=%s，porttool/utils.py tool_version=%s"
+                            % (data["version"], m.group(1)))
+    except OSError as exc:
+        problems.append("无法读取 porttool/utils.py：%s" % exc)
     cfg_path = os.path.join(PLUGIN_DIR, "configs.json")
     if os.path.isfile(cfg_path):
         data = json.loads(open(cfg_path, encoding="utf-8-sig").read())
@@ -170,7 +186,7 @@ def check(mpk_path):
             else:
                 with zipfile.ZipFile(BytesIO(z.read(resource))) as inner:
                     inner_names = inner.namelist()
-                    required = ["main.py", "qt_ui.py", "configs.json", "porttool/ui.py",
+                    required = ["main.py", "qt_ui.py", "glass_glow.py", "configs.json",
                                 "runtime/runner.py", "runtime/python/python.exe"]
                     for platform_dir, ext in ((("win", "x86_64"), ".exe"),
                                               (("linux", "x86_64"), ""),

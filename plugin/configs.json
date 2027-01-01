@@ -36,7 +36,7 @@
             "replace_power": false,
             "replace_bluetooth": false,
             "replace_vibrator": false,
-            "replace_thermal": false,
+            "replace_thermal": true,
             "single_simcard": false,
             "dual_simcard": false,
             "fit_density": true,
@@ -44,7 +44,9 @@
             "change_timezone": true,
             "change_locale": true,
             "set_cn_servers": true,
-            "use_custom_update-binary": true
+            "use_custom_update-binary": true,
+            "replace_camera": false,
+            "replace_cameracustom": false
         },
         "replace": {
             "kernel": [
@@ -140,6 +142,7 @@
                 "vendor/lib/hw/vibrator.*"
             ],
             "thermal": [
+                "system/etc/.tp",
                 "vendor/etc/.tp"
             ],
             "wifi": [
@@ -236,6 +239,25 @@
             ],
             "libshowlogo_ext": [
                 "vendor/lib/libshowlogo.so"
+            ],
+            "camera": [
+                "lib/hw/camera.*",
+                "lib/lib3a.so",
+                "lib/libcamalgo.so",
+                "lib/libcamdrv.so",
+                "lib/libcameracustom.so",
+                "lib/libfeatureio.so",
+                "lib/libimageio.so",
+                "lib/libimageio_plat_drv.so",
+                "lib/libJpgDecPipe.so",
+                "lib/libJpgEncPipe.so",
+                "lib/libmhalImageCodec.so",
+                "lib/libmtkcamera_client.so",
+                "lib/libmtkjpeg.so",
+                "lib/libcam.paramsmgr.so"
+            ],
+            "cameracustom": [
+                "lib/libcameracustom.so"
             ]
         }
     },
@@ -268,7 +290,10 @@
             "change_timezone": true,
             "change_locale": true,
             "set_cn_servers": true,
-            "use_custom_update-binary": true
+            "use_custom_update-binary": true,
+            "replace_camera": false,
+            "replace_cameracustom": false,
+            "replace_thermal": true
         },
         "replace": {
             "kernel": [
@@ -303,6 +328,29 @@
             ],
             "wifi": [
                 "etc/wifi"
+            ],
+            "thermal": [
+                "system/etc/.tp",
+                "vendor/etc/.tp"
+            ],
+            "camera": [
+                "lib/hw/camera.*",
+                "lib/lib3a.so",
+                "lib/libcamalgo.so",
+                "lib/libcamdrv.so",
+                "lib/libcameracustom.so",
+                "lib/libfeatureio.so",
+                "lib/libimageio.so",
+                "lib/libimageio_plat_drv.so",
+                "lib/libJpgDecPipe.so",
+                "lib/libJpgEncPipe.so",
+                "lib/libmhalImageCodec.so",
+                "lib/libmtkcamera_client.so",
+                "lib/libmtkjpeg.so",
+                "lib/libcam.paramsmgr.so"
+            ],
+            "cameracustom": [
+                "lib/libcameracustom.so"
             ]
         }
     },
@@ -335,9 +383,10 @@
             "replace_power": false,
             "replace_bluetooth": false,
             "replace_vibrator": false,
-            "replace_thermal": false,
+            "replace_thermal": true,
             "replace_camera": false,
             "replace_camera_ext": false,
+            "replace_cameracustom": false,
             "replace_init": false,
             "change_platform": false,
             "single_simcard": false,
@@ -460,6 +509,7 @@
                 "vendor/lib/hw/vibrator.*"
             ],
             "thermal": [
+                "system/etc/.tp",
                 "vendor/etc/.tp"
             ],
             "wifi": [
@@ -627,6 +677,12 @@
             ],
             "libshowlogo_ext": [
                 "vendor/lib/libshowlogo.so"
+            ],
+            "cameracustom": [
+                "lib/libcameracustom.so",
+                "lib64/libcameracustom.so",
+                "vendor/lib/libcameracustom.so",
+                "vendor/lib64/libcameracustom.so"
             ]
         }
     },
@@ -655,8 +711,9 @@
             "replace_power": false,
             "replace_bluetooth": false,
             "replace_vibrator": false,
-            "replace_thermal": false,
+            "replace_thermal": true,
             "replace_camera": false,
+            "replace_cameracustom": false,
             "single_simcard": false,
             "dual_simcard": false,
             "fit_density": true,
@@ -774,6 +831,7 @@
                 "vendor/lib/hw/vibrator.*"
             ],
             "thermal": [
+                "system/etc/.tp",
                 "vendor/etc/.tp"
             ],
             "camera": [
@@ -829,6 +887,9 @@
                 "vendor/lib64/libtfa*",
                 "lib/libaudiotfa*",
                 "lib64/libaudiotfa*"
+            ],
+            "cameracustom": [
+                "lib/libcameracustom.so"
             ]
         }
     },
@@ -855,8 +916,9 @@
             "replace_power": false,
             "replace_bluetooth": false,
             "replace_vibrator": false,
-            "replace_thermal": false,
+            "replace_thermal": true,
             "replace_camera": true,
+            "replace_cameracustom": false,
             "change_platform": false,
             "single_simcard": false,
             "dual_simcard": false,
@@ -947,6 +1009,7 @@
                 "vendor/lib/hw/vibrator.*"
             ],
             "thermal": [
+                "system/etc/.tp",
                 "vendor/etc/.tp"
             ],
             "wifi": [
@@ -1012,6 +1075,10 @@
                 "vendor/lib64/libtfa*",
                 "lib/libaudiotfa*",
                 "lib64/libaudiotfa*"
+            ],
+            "cameracustom": [
+                "lib/libcameracustom.so",
+                "lib64/libcameracustom.so"
             ]
         }
     },
@@ -1041,8 +1108,9 @@
             "replace_power": false,
             "replace_bluetooth": false,
             "replace_vibrator": false,
-            "replace_thermal": false,
+            "replace_thermal": true,
             "replace_camera": true,
+            "replace_cameracustom": false,
             "change_platform": true,
             "single_simcard": false,
             "dual_simcard": false,
@@ -1193,6 +1261,7 @@
                 "vendor/lib64/hw/vibrator.*"
             ],
             "thermal": [
+                "system/etc/.tp",
                 "vendor/etc/.tp"
             ],
             "wifi": [
@@ -1332,6 +1401,12 @@
                 "vendor/lib64/libtfa*",
                 "lib/libaudiotfa*",
                 "lib64/libaudiotfa*"
+            ],
+            "cameracustom": [
+                "lib/libcameracustom.so",
+                "lib64/libcameracustom.so",
+                "vendor/lib/libcameracustom.so",
+                "vendor/lib64/libcameracustom.so"
             ]
         }
     },
@@ -1362,6 +1437,7 @@
             "replace_vibrator": true,
             "replace_thermal": true,
             "replace_camera": true,
+            "replace_cameracustom": false,
             "replace_init": false,
             "change_platform": true,
             "single_simcard": false,
@@ -1514,6 +1590,7 @@
                 "vendor/lib/hw/vibrator.*"
             ],
             "thermal": [
+                "system/etc/.tp",
                 "vendor/etc/.tp",
                 "vendor/bin/thermald"
             ],
@@ -1651,6 +1728,12 @@
                 "vendor/lib64/libtfa*",
                 "lib/libaudiotfa*",
                 "lib64/libaudiotfa*"
+            ],
+            "cameracustom": [
+                "lib/libcameracustom.so",
+                "lib64/libcameracustom.so",
+                "vendor/lib/libcameracustom.so",
+                "vendor/lib64/libcameracustom.so"
             ]
         }
     },

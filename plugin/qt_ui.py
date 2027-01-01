@@ -465,6 +465,33 @@ class _PortWorker(threading.Thread):
             self.log_queue.put(("done", ok, err))
 
 
+class _FlagRow(QWidget):
+    """移植条目行：复选框 + 可换行文字（长条目折行显示，不再被右侧裁断）。
+
+    QLabel 对鼠标透明，点整行文字也能切换勾选。
+    """
+
+    def __init__(self, text: str, checked: bool = False, parent=None):
+        super().__init__(parent)
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(0)
+        self.checkbox = CheckBox(self)
+        self.checkbox.setChecked(bool(checked))
+        self.checkbox.setFixedWidth(29)
+        layout.addWidget(self.checkbox, 0, Qt.AlignmentFlag.AlignTop)
+        self.label = BodyLabel(text, self)
+        self.label.setWordWrap(True)
+        self.label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+        layout.addWidget(self.label, 1)
+        self.setToolTip(text)
+
+    def mouseReleaseEvent(self, event):  # noqa: N802
+        if event.button() == Qt.MouseButton.LeftButton and self.checkbox.isEnabled():
+            self.checkbox.click()
+        super().mouseReleaseEvent(event)
+
+
 def _rounded_path(rect, radius):
     path = QPainterPath()
     path.addRoundedRect(rect, radius, radius)
@@ -504,6 +531,7 @@ class PortToolDialog(MessageBoxBase):
         self._scheme = ""
         self._cfg = {}
         self._flag_boxes = {}
+        self._flag_rows = {}
         self._worker = None
         self._stream = None
         self._log_queue = queue.Queue()
@@ -850,23 +878,22 @@ class PortToolDialog(MessageBoxBase):
             self.radio_zip.setEnabled(False)
         self._update_source_rows()
 
-        for box in self._flag_boxes.values():
-            box.deleteLater()
         self._flag_boxes.clear()
+        self._flag_rows.clear()
         while self.flags_layout.count() > 1:
             item = self.flags_layout.takeAt(0)
             w = item.widget()
-            if w:
+            if w is not None:
                 w.deleteLater()
 
         insert_at = 0
         for flag, default in flags.items():
             if flag in _IGNORED_FLAGS:
                 continue
-            cb = CheckBox(ITEM_LABEL.get(flag, flag), self.flags_widget)
-            cb.setChecked(bool(default))
-            self.flags_layout.insertWidget(insert_at, cb)
-            self._flag_boxes[flag] = cb
+            row = _FlagRow(ITEM_LABEL.get(flag, flag), bool(default), self.flags_widget)
+            self.flags_layout.insertWidget(insert_at, row)
+            self._flag_boxes[flag] = row.checkbox
+            self._flag_rows[flag] = row
             insert_at += 1
 
     def _update_source_rows(self, *_args):
